@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Launch to Orbit | Davis Miller</title>
+<style>
+  :root {
+    --bg: #0b1026;
+    --panel: #141b3d;
+    --line: #26305e;
+    --text: #e8ecf5;
+    --muted: #9fb0e0;
+    --accent: #ffb347;
+    --good: #5ad38a;
+    --bad: #ff6b6b;
+    --warn: #ffd166;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Arial, Helvetica, sans-serif;
+    line-height: 1.5;
+  }
+  a { color: #7fb3ff; }
+  header {
+    text-align: center;
+    padding: 28px 16px 8px;
+  }
+  header h1 { margin: 0; color: var(--accent); letter-spacing: 2px; font-size: 2rem; }
+  header p { margin: 6px 0 0; color: var(--muted); }
+  .back { display: inline-block; margin-top: 10px; font-size: .95rem; }
+
+  .wrap {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 16px;
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    gap: 16px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px;
+  }
+  h2 { margin: 0 0 10px; font-size: 1.05rem; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; }
+
+  .missions { display: grid; gap: 8px; margin-bottom: 14px; }
+  .mission {
+    text-align: left;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    cursor: pointer;
+    font: inherit;
+  }
+  .mission small { display: block; color: var(--muted); }
+  .mission.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+
+  .control { margin-bottom: 14px; }
+  .control label { display: flex; justify-content: space-between; font-weight: bold; font-size: .95rem; }
+  .control label span { color: var(--accent); font-variant-numeric: tabular-nums; }
+  .control .hint { color: var(--muted); font-size: .82rem; margin-top: 2px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+
+  .launch {
+    width: 100%;
+    padding: 12px;
+    font-size: 1.1rem;
+    font-weight: bold;
+    letter-spacing: 2px;
+    background: var(--accent);
+    color: var(--bg);
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .launch:disabled { opacity: .5; cursor: not-allowed; }
+
+  .stage { position: relative; }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+    background: #000;
+  }
+  .telemetry {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .tile {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 8px;
+  }
+  .tile .k { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  .tile .v { font-size: 1.05rem; font-weight: bold; font-variant-numeric: tabular-nums; }
+  .tile.alert .v { color: var(--bad); }
+
+  .result {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border-left: 5px solid var(--muted);
+    background: var(--bg);
+    min-height: 66px;
+  }
+  .result.good { border-color: var(--good); }
+  .result.bad { border-color: var(--bad); }
+  .result.warn { border-color: var(--warn); }
+  .result strong { font-size: 1.1rem; }
+  .result .tip { color: var(--muted); margin-top: 4px; font-size: .92rem; }
+
+  .log { margin-top: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: normal; text-transform: uppercase; font-size: .72rem; letter-spacing: 1px; }
+  td.ok { color: var(--good); } td.no { color: var(--bad); } td.meh { color: var(--warn); }
+  .best { color: var(--muted); font-size: .9rem; margin-top: 8px; }
+
+  footer { text-align: center; color: var(--muted); padding: 20px; font-size: .9rem; }
+
+  @media (max-width: 820px) {
+    .wrap { grid-template-columns: 1fr; }
+    .telemetry { grid-template-columns: repeat(3, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Launch to Orbit</h1>
+  <p>Load the fuel, set the thrust, plan your gravity turn, and try to reach orbit.</p>
+  <a class="back" href="fromscratch.html">&larr; Back to Beyond Earth</a>
+</header>
+
+<div class="wrap">
+  <!-- Controls -->
+  <div class="panel">
+    <h2>1. Pick a mission</h2>
+    <div class="missions" id="missions"></div>
+
+    <h2>2. Configure your rocket</h2>
+    <div class="control">
+      <label for="fuel">Fuel load <span id="fuelOut"></span></label>
+      <input type="range" id="fuel" min="30" max="90" step="5" value="55">
+      <div class="hint">More fuel means more speed, but a heavier rocket to lift.</div>
+    </div>
+    <div class="control">
+      <label for="thrust">Engine thrust <span id="thrustOut"></span></label>
+      <input type="range" id="thrust" min="60" max="150" step="5" value="100">
+      <div class="hint">Too little and you never leave the pad. Too much and the air tears you apart.</div>
+    </div>
+    <div class="control">
+      <label for="pitch">Gravity turn rate <span id="pitchOut"></span></label>
+      <input type="range" id="pitch" min="0.1" max="1.5" step="0.05" value="0.7">
+      <div class="hint">How fast the rocket tips from straight up to sideways. Orbit is about sideways speed.</div>
+    </div>
+    <button class="launch" id="launchBtn">LAUNCH</button>
+  </div>
+
+  <!-- Flight view -->
+  <div class="panel stage">
+    <h2>3. Flight</h2>
+    <canvas id="sky" width="900" height="460" aria-label="Rocket trajectory view"></canvas>
+    <div class="telemetry">
+      <div class="tile"><div class="k">Time</div><div class="v" id="tT">0 s</div></div>
+      <div class="tile"><div class="k">Altitude</div><div class="v" id="tAlt">0 km</div></div>
+      <div class="tile"><div class="k">Orbital speed</div><div class="v" id="tVx">0%</div></div>
+      <div class="tile"><div class="k">Fuel</div><div class="v" id="tFuel">0 t</div></div>
+      <div class="tile"><div class="k">G-force</div><div class="v" id="tG">0.0 g</div></div>
+      <div class="tile" id="qTile"><div class="k">Air stress</div><div class="v" id="tQ">0%</div></div>
+    </div>
+    <div class="result" id="result">
+      <strong>Ready on the pad.</strong>
+      <div class="tip">Flight director: start with the defaults and adjust one thing at a time.</div>
+    </div>
+
+    <div class="log">
+      <h2>Mission log</h2>
+      <table>
+        <thead><tr><th>#</th><th>Mission</th><th>Fuel</th><th>Thrust</th><th>Turn</th><th>Outcome</th><th>Score</th></tr></thead>
+        <tbody id="logBody"><tr><td colspan="7" style="color:var(--muted)">No launches yet.</td></tr></tbody>
+      </table>
+      <div class="best" id="best"></div>
+    </div>
+  </div>
+</div>
+
+<footer>Built by Davis Miller in collaboration with AI. Physics simplified for fun.</footer>
+
+<script>
+// ---------- Missions ----------
+const MISSIONS = [
+  { id: 'leo', name: 'Low Earth Orbit', target: 200, desc: 'Reach 160+ km at orbital speed', mult: 1 },
+  { id: 'iss', name: 'Space Station Rendezvous', target: 400, desc: 'Reach 320+ km at orbital speed', mult: 1.5 },
+  { id: 'eff', name: 'Fuel Miser Challenge', target: 200, desc: 'Reach orbit with the most fuel left', mult: 1, fuelBonus: 3 }
+];
+let mission = MISSIONS[0];
+
+// ---------- Physics constants (simplified) ----------
+const G0 = 9.8, VE = 4500, DRY = 8000, V_ORBIT = 7800, MAX_G = 6, Q_MAX = 120000, DT = 0.5;
+
+// ---------- DOM ----------
+const $ = id => document.getElementById(id);
+const fuelIn = $('fuel'), thrustIn = $('thrust'), pitchIn = $('pitch');
+const canvas = $('sky'), ctx = canvas.getContext('2d');
+const launchBtn = $('launchBtn');
+
+function renderMissions() {
+  $('missions').innerHTML = '';
+  MISSIONS.forEach(m => {
+    const b = document.createElement('button');
+    b.className = 'mission' + (m === mission ? ' active' : '');
+    b.innerHTML = `<strong>${m.name}</strong><small>${m.desc}</small>`;
+    b.onclick = () => { if (!running) { mission = m; renderMissions(); drawScene(null); } };
+    $('missions').appendChild(b);
+  });
+}
+
+function updateLabels() {
+  $('fuelOut').textContent = fuelIn.value + ' t';
+  $('thrustOut').textContent = thrustIn.value + '%';
+  $('pitchOut').textContent = (+pitchIn.value).toFixed(2) + '°/s';
+}
+[fuelIn, thrustIn, pitchIn].forEach(el => el.addEventListener('input', updateLabels));
+
+// ---------- Stars (static) ----------
+const stars = Array.from({ length: 120 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.3 + .3 }));
+
+// ---------- Drawing ----------
+function scales(state) {
+  const maxAlt = Math.max(mission.target * 1.8, state ? state.maxAlt / 1000 * 1.15 : 0);
+  const maxX = Math.max(1800, state ? state.x / 1000 * 1.1 : 0);
+  return { maxAlt, maxX };
+}
+
+function drawScene(state) {
+  const W = canvas.width, H = canvas.height, ground = H - 30;
+  const alt = state ? Math.max(0, state.y / 1000) : 0;
+
+  // sky gets darker as you climb
+  const k = Math.min(1, alt / 100);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, `rgb(${Math.round(40 * (1 - k))},${Math.round(90 * (1 - k)) + 5},${Math.round(170 * (1 - k)) + 15})`);
+  g.addColorStop(1, `rgb(${Math.round(110 * (1 - k)) + 10},${Math.round(160 * (1 - k)) + 15},${Math.round(220 * (1 - k)) + 40})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // stars fade in
+  ctx.fillStyle = `rgba(255,255,255,${0.15 + k * 0.85})`;
+  stars.forEach(s => { ctx.beginPath(); ctx.arc(s.x * W, s.y * ground, s.r, 0, Math.PI * 2); ctx.fill(); });
+
+  const { maxAlt, maxX } = scales(state);
+  const sx = v => 40 + (v / maxX) * (W - 80);
+  const sy = v => ground - (v / maxAlt) * (ground - 30);
+
+  // target altitude band
+  const lo = mission.target * 0.8;
+  ctx.fillStyle = 'rgba(90,211,138,0.12)';
+  ctx.fillRect(0, sy(mission.target * 1.4), W, sy(lo) - sy(mission.target * 1.4));
+  ctx.strokeStyle = 'rgba(90,211,138,0.7)';
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath(); ctx.moveTo(0, sy(lo)); ctx.lineTo(W, sy(lo)); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(90,211,138,0.95)';
+  ctx.font = '13px Arial';
+  ctx.fillText(`Orbit zone: ${Math.round(lo)}+ km`, 10, sy(lo) - 6);
+
+  // altitude ticks
+  ctx.fillStyle = 'rgba(232,236,245,0.6)';
+  ctx.font = '11px Arial';
+  const step = maxAlt > 600 ? 200 : 100;
+  for (let a = step; a < maxAlt; a += step) ctx.fillText(a + ' km', W - 52, sy(a) + 4);
+
+  // ground (curved Earth)
+  ctx.fillStyle = '#1f5f3a';
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  ctx.lineTo(0, ground);
+  ctx.quadraticCurveTo(W / 2, ground - 18, W, ground);
+  ctx.lineTo(W, H);
+  ctx.fill();
+
+  // launch pad
+  ctx.fillStyle = '#c9d3ee';
+  ctx.fillRect(sx(0) - 10, ground - 4, 20, 4);
+
+  if (!state) { drawRocket(sx(0), ground - 4, 0, false); return; }
+
+  // trail
+  ctx.strokeStyle = 'rgba(255,179,71,0.9)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  state.trail.forEach((p, i) => { const X = sx(p[0] / 1000), Y = sy(Math.max(0, p[1] / 1000)); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
+  ctx.stroke();
+  ctx.lineWidth = 1;
+
+  drawRocket(sx(state.x / 1000), sy(Math.max(0, state.y / 1000)), state.angle, state.fuel > 0 && !state.done, state.exploded);
+}
+
+function drawRocket(x, y, angleDeg, burning, exploded) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (exploded) {
+    for (let i = 0; i < 14; i++) {
+      ctx.fillStyle = i % 2 ? '#ff6b6b' : '#ffd166';
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 18;
+      ctx.beginPath(); ctx.arc(Math.cos(a) * r, Math.sin(a) * r, 3 + Math.random() * 4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+  ctx.rotate(angleDeg * Math.PI / 180);
+  if (burning) {
+    ctx.fillStyle = Math.random() > .5 ? '#ffb347' : '#ffd166';
+    ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(4, 0); ctx.lineTo(0, 12 + Math.random() * 10); ctx.fill();
+  }
+  ctx.fillStyle = '#f4f6fb';
+  ctx.fillRect(-4, -22, 8, 22);
+  ctx.fillStyle = '#ff6b6b';
+  ctx.beginPath(); ctx.moveTo(-4, -22); ctx.lineTo(4, -22); ctx.lineTo(0, -31); ctx.fill();
+  ctx.fillStyle = '#9fb0e0';
+  ctx.beginPath(); ctx.moveTo(-4, -6); ctx.lineTo(-9, 0); ctx.lineTo(-4, 0); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(4, -6); ctx.lineTo(9, 0); ctx.lineTo(4, 0); ctx.fill();
+  ctx.restore();
+}
+
+// ---------- Simulation ----------
+let running = false, attempts = [];
+
+function newState() {
+  return {
+    fuel: +fuelIn.value * 1000, startFuel: +fuelIn.value * 1000,
+    thrust: +thrustIn.value / 100 * 1.5e6, turn: +pitchIn.value,
+    x: 0, y: 0, vx: 0, vy: 0, t: 0, maxAlt: 0, angle: 0, g: 0, q: 0,
+    trail: [[0, 0]], done: false, exploded: false
+  };
+}
+
+function step(s) {
+  const m = DRY + s.fuel;
+  let a = 0;
+  if (s.fuel > 0) {
+    const T = Math.min(s.thrust, MAX_G * G0 * m); // engine computer throttles to stay under 6 g
+    a = T / m;
+    s.fuel = Math.max(0, s.fuel - T / VE * DT);
+  }
+  s.angle = Math.min(90, Math.max(0, (s.t - 10) * s.turn));
+  const th = s.angle * Math.PI / 180;
+  const gEff = G0 * Math.max(0, 1 - (s.vx / V_ORBIT) ** 2); // sideways speed "cancels" gravity
+  s.vx += a * Math.sin(th) * DT;
+  s.vy += (a * Math.cos(th) - gEff) * DT;
+  s.x += s.vx * DT;
+  s.y += s.vy * DT;
+  s.t += DT;
+  s.g = a / G0;
+  s.maxAlt = Math.max(s.maxAlt, s.y);
+  s.q = 0.5 * 1.225 * Math.exp(-Math.max(0, s.y) / 8500) * (s.vx * s.vx + s.vy * s.vy);
+  if (s.trail.length === 0 || s.t % 2 === 0) s.trail.push([s.x, s.y]);
+}
+
+function check(s) {
+  const lo = mission.target * 800; // 80% of target, in meters
+  if (s.fuel > 0 && s.q > Q_MAX) return outcome('breakup');
+  if (s.vx >= V_ORBIT && s.y >= lo) return outcome('orbit');
+  if (s.fuel <= 0 && s.vy <= 0) return outcome(s.vx >= 0.97 * V_ORBIT ? 'low' : 'suborbital');
+  if (s.y < 0 && s.t > 5) return outcome('crash');
+  if (s.t > 1500) return outcome(s.vx >= 0.97 * V_ORBIT ? 'orbit' : 'suborbital');
+  return null;
+}
+
+function outcome(kind) { return { kind }; }
+
+function judge(s, kind) {
+  const fuelLeft = s.fuel / 1000, altKm = s.y / 1000, maxKm = s.maxAlt / 1000;
+  const pctV = Math.round(s.vx / V_ORBIT * 100);
+  let title, tip, cls, score = 0, label;
+  const thrustPct = Math.round(s.thrust / 1.5e6 * 100);
+
+  if (kind === 'orbit') {
+    const accuracy = Math.max(0, 1 - Math.abs(altKm - mission.target) / mission.target);
+    score = Math.round((600 * accuracy + 40 * fuelLeft * (mission.fuelBonus || 1) + 200) * mission.mult);
+    title = `Orbit achieved at ${Math.round(altKm)} km!`;
+    tip = fuelLeft > 2
+      ? `You had ${fuelLeft.toFixed(1)} t of fuel to spare. Try trimming fuel or tuning your turn to get closer to ${mission.target} km for a higher score.`
+      : `Perfect use of fuel. Getting closer to ${mission.target} km will push your score even higher.`;
+    cls = 'good'; label = 'Orbit';
+  } else if (kind === 'low') {
+    score = Math.round(150 * mission.mult);
+    title = `Orbital speed, but only ${Math.round(altKm)} km up.`;
+    tip = 'You turned sideways too early. Slow the gravity turn so you climb higher before building speed.';
+    cls = 'warn'; label = 'Too low';
+  } else if (kind === 'breakup') {
+    title = 'Vehicle broke apart in the thick lower atmosphere.';
+    tip = thrustPct > 110
+      ? 'Too much speed too low. Lower the thrust, or turn more slowly so you clear the air before going fast.'
+      : 'You turned sideways while still deep in the air. Slow the gravity turn.';
+    cls = 'bad'; label = 'Breakup';
+  } else if (kind === 'crash') {
+    title = 'The rocket fell back to Earth.';
+    tip = 'Not enough push. Add thrust or fuel.';
+    cls = 'bad'; label = 'Crash';
+  } else {
+    title = `Suborbital hop: peaked at ${Math.round(maxKm)} km with ${pctV}% of orbital speed.`;
+    tip = pctV < 70
+      ? (s.startFuel < 70000 ? 'You ran out of fuel. Load more propellant.' : 'You went mostly straight up. Speed up the gravity turn to build sideways speed.')
+      : 'So close! A little more fuel or a slightly faster turn should do it.';
+    cls = 'bad'; label = 'Suborbital';
+  }
+  return { title, tip, cls, score, label };
+}
+
+function setTelemetry(s) {
+  $('tT').textContent = Math.round(s.t) + ' s';
+  $('tAlt').textContent = Math.max(0, Math.round(s.y / 1000)) + ' km';
+  $('tVx').textContent = Math.round(s.vx / V_ORBIT * 100) + '%';
+  $('tFuel').textContent = (s.fuel / 1000).toFixed(1) + ' t';
+  $('tG').textContent = s.g.toFixed(1) + ' g';
+  const qp = Math.round(s.q / Q_MAX * 100);
+  $('tQ').textContent = qp + '%';
+  $('qTile').classList.toggle('alert', qp > 80);
+}
+
+function launch() {
+  const s = newState();
+  if (s.thrust / (DRY + s.fuel) < G0 * 1.05) {
+    showResult({ title: 'Engines roar... but the rocket never leaves the pad.', tip: 'Your rocket is heavier than your engines can lift. Add thrust or carry less fuel.', cls: 'bad', score: 0, label: 'Stuck on pad' }, s);
+    return;
+  }
+  running = true;
+  launchBtn.disabled = true;
+  $('result').className = 'result';
+  $('result').innerHTML = '<strong>Liftoff!</strong><div class="tip">Watch the air stress gauge as you climb.</div>';
+
+  function frame() {
+    let res = null;
+    for (let i = 0; i < 3 && !res; i++) { step(s); res = check(s); }
+    setTelemetry(s);
+    if (res) {
+      s.done = true;
+      if (res.kind === 'breakup' || res.kind === 'crash') s.exploded = true;
+      s.trail.push([s.x, s.y]);
+      drawScene(s);
+      showResult(judge(s, res.kind), s);
+      return;
+    }
+    drawScene(s);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+function showResult(r, s) {
+  running = false;
+  launchBtn.disabled = false;
+  $('result').className = 'result ' + r.cls;
+  $('result').innerHTML = `<strong>${r.title}</strong>${r.score ? ` <span style="color:var(--accent)">+${r.score} pts</span>` : ''}<div class="tip">Flight director: ${r.tip}</div>`;
+
+  attempts.unshift({ n: attempts.length + 1, mission: mission.name, fuel: fuelIn.value, thrust: thrustIn.value, turn: (+pitchIn.value).toFixed(2), label: r.label, cls: r.cls, score: r.score });
+  $('logBody').innerHTML = attempts.slice(0, 8).map(a =>
+    `<tr><td>${a.n}</td><td>${a.mission}</td><td>${a.fuel} t</td><td>${a.thrust}%</td><td>${a.turn}°/s</td><td class="${a.cls === 'good' ? 'ok' : a.cls === 'warn' ? 'meh' : 'no'}">${a.label}</td><td>${a.score}</td></tr>`
+  ).join('');
+
+  let best = 0;
+  try { best = +localStorage.getItem('orbitBest') || 0; } catch (e) {}
+  if (r.score > best) {
+    best = r.score;
+    try { localStorage.setItem('orbitBest', best); } catch (e) {}
+  }
+  $('best').textContent = best ? `Best score on this device: ${best}` : '';
+}
+
+launchBtn.addEventListener('click', () => { if (!running) launch(); });
+
+// ---------- Init ----------
+renderMissions();
+updateLabels();
+drawScene(null);
+try { const b = +localStorage.getItem('orbitBest'); if (b) $('best').textContent = `Best score on this device: ${b}`; } catch (e) {}
+</script>
+</body>
+</html>
