@@ -1,5 +1,5 @@
 body {
-    background-color: Darkgray;
+    background-color: black;
     color: White;
     font-family: Georgia, "Times New Roman", serif;
 }
@@ -17,4 +17,8 @@ body {
 .content {
     width: 1100px;
     margin: 0 auto;
+}
+
+a {
+    color: white;
 }
